@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="家計簿">
+  <title>家計簿</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <button type="button" id="prev-month" aria-label="前の月">‹</button>
+    <h1 id="month-label"></h1>
+    <button type="button" id="next-month" aria-label="次の月">›</button>
+  </header>
+
+  <main>
+    <section id="screen-home" class="screen">
+      <div class="card total">
+        <p>今月の残り</p>
+        <p id="total-left" class="big"></p>
+        <p id="total-detail" class="sub"></p>
+      </div>
+      <div id="category-status"></div>
+
+      <h2>月のまとめ</h2>
+      <div class="card">
+        <dl id="summary"></dl>
+      </div>
+    </section>
+
+    <section id="screen-input" class="screen" hidden>
+      <form id="expense-form" class="card" novalidate>
+        <h2 id="form-title">支出を入力</h2>
+        <label>金額(円)
+          <input id="amount" type="number" inputmode="numeric" min="0" step="100" required>
+        </label>
+        <label>カテゴリ
+          <select id="category"></select>
+        </label>
+        <fieldset>
+          <legend>区分</legend>
+          <label><input type="radio" name="kind" value="need" checked>必要</label>
+          <label><input type="radio" name="kind" value="want">豊かさ</label>
+          <label><input type="radio" name="kind" value="waste">後悔</label>
+        </fieldset>
+        <label>日付
+          <input id="date" type="date" required>
+        </label>
+        <label>メモ
+          <input id="memo" type="text" maxlength="100">
+        </label>
+        <button type="submit" class="primary">保存する</button>
+        <button type="button" id="cancel-edit" hidden>修正をやめる</button>
+      </form>
+    </section>
+
+    <section id="screen-list" class="screen" hidden>
+      <ul id="expense-list"></ul>
+    </section>
+
+    <section id="screen-settings" class="screen" hidden>
+      <form id="settings-form" class="card" novalidate>
+        <h2>予算とカテゴリ名</h2>
+        <p class="sub">予算は毎月共通です。</p>
+        <div id="category-settings"></div>
+        <label><span id="income-label"></span>
+          <input id="income" type="number" inputmode="numeric" min="0" step="1">
+        </label>
+        <button type="submit" class="primary">設定を保存</button>
+      </form>
+
+      <div class="card">
+        <h2>バックアップ</h2>
+        <p class="sub">記録はこの端末の中だけにあります。月に1回は書き出してください。</p>
+        <button type="button" id="export">ファイルに書き出す</button>
+        <label>ファイルから読み込む
+          <input id="import" type="file" accept=".json,application/json">
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <p id="toast" role="status" hidden></p>
+
+  <nav>
+    <button type="button" data-screen="home">ホーム</button>
+    <button type="button" data-screen="input">入力</button>
+    <button type="button" data-screen="list">一覧</button>
+    <button type="button" data-screen="settings">設定</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
