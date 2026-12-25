@@ -174,9 +174,10 @@ function renderList() {
     remove.type = "button";
     remove.addEventListener("click", () => {
       if (!confirm(`${e.date} ${categoryName(e.categoryId)} ${yen(e.amount)} を削除しますか?`)) return;
+      const unsaved = unsavedSettingIds();
       if (!save({ ...data, expenses: data.expenses.filter((x) => x.id !== e.id) })) return;
       if (editingId === e.id) resetForm();
-      render();
+      renderKeepingSettings(unsaved);
     });
     actions.append(edit, remove);
     li.append(actions);
@@ -290,11 +291,13 @@ $("expense-form").addEventListener("submit", (event) => {
     memo: $("memo").value.trim(),
   };
   const others = data.expenses.filter((e) => e.id !== expense.id);
+  const unsaved = unsavedSettingIds();
   if (!save({ ...data, expenses: [...others, expense] })) return;
   const wasEditing = editingId !== null;
-  month = expense.date.slice(0, 7);
+  // 未保存の設定があるときは月を移動しない(収入欄が別の月のものにならないように)
+  if (!unsaved.length) month = expense.date.slice(0, 7);
   resetForm();
-  render();
+  renderKeepingSettings(unsaved);
   if (wasEditing) show("list");
   toast("保存しました");
 });
@@ -363,14 +366,39 @@ $("import").addEventListener("change", async () => {
     alert("このファイルは読み込めません。家計簿の書き出しファイルを選んでください。");
     return;
   }
-  if (!confirm(`今の記録を、ファイルの内容(${next.expenses.length}件)に置き換えますか?`)) return;
+  const warning = hasUnsavedSettings() ? "保存していない設定の入力は消えます。" : "";
+  if (!confirm(`今の記録を、ファイルの内容(${next.expenses.length}件)に置き換えますか?${warning}`)) return;
   if (!save(next)) return;
   resetForm();
   render();
   toast("読み込みました");
 });
 
+// 設定画面の、保存していない入力欄のIDを返す
+function unsavedSettingIds() {
+  const fields = data.categories.flatMap((c) =>
+    [[`name-${c.id}`, c.name], [`budget-${c.id}`, c.budget]]);
+  fields.push(["income", data.incomes[month]]);
+  return fields
+    .filter(([id, saved]) => $(id).validity.badInput || $(id).value !== String(saved ?? ""))
+    .map(([id]) => id);
+}
+
+const hasUnsavedSettings = () => unsavedSettingIds().length > 0;
+
+// 画面を描き直しても、保存していない設定の入力は残す
+// (数字として読めない入力は値を取り出せないので、保存済みの値に戻る)
+function renderKeepingSettings(ids) {
+  const typed = ids.filter((id) => !$(id).validity.badInput).map((id) => [id, $(id).value]);
+  render();
+  for (const [id, value] of typed) $(id).value = value;
+}
+
 function moveMonth(step) {
+  if (hasUnsavedSettings() &&
+      !confirm("保存していない設定があります。月を切り替えると入力が消えます。切り替えますか?")) {
+    return;
+  }
   const [y, m] = month.split("-").map(Number);
   const d = new Date(y, m - 1 + step, 1);
   month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
