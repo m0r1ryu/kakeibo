@@ -131,12 +131,13 @@ function renderHome() {
   $("category-status").replaceChildren(...data.categories.map((c) => {
     const spent = sum(expenses.filter((e) => e.categoryId === c.id));
     const s = status(spent, c.budget);
-    const card = el("div", undefined, `card ${s.level}`);
+    const card = el("div", undefined, `envelope ${c.budget === null ? "unset" : s.level}`);
     const row = el("div", undefined, "row");
-    row.append(el("strong", c.name), el("span", s.text, s.level === "over" ? "over-text" : ""));
+    row.append(el("strong", c.name), el("span", s.text, s.level === "over" ? "amount over-text" : "amount"));
     const bar = el("progress");
     bar.max = c.budget || 1;
-    bar.value = c.budget === null ? 0 : c.budget === 0 ? Math.min(spent, 1) : spent;
+    bar.value = c.budget === null ? 0 : Math.max(c.budget - spent, 0);
+    bar.setAttribute("aria-label", `${c.name}の残り`);
     const budgetText = c.budget === null ? "" : ` / 予算 ${yen(c.budget)}`;
     card.append(row, bar, el("div", `支出 ${yen(spent)}${budgetText}`, "sub"));
     return card;
@@ -145,26 +146,39 @@ function renderHome() {
   const spentAll = sum(expenses);
   const rows = [["支出の合計", yen(spentAll)]];
   for (const [key, label] of Object.entries(KINDS)) {
-    rows.push([`うち「${label}」`, yen(sum(expenses.filter((e) => e.kind === key)))]);
+    rows.push([`うち「${label}」`, yen(sum(expenses.filter((e) => e.kind === key))), `key key-${key}`]);
   }
+  $("kind-bar").replaceChildren(...Object.keys(KINDS).map((key) => {
+    const part = el("span", undefined, key);
+    part.setAttribute("style", `flex-grow:${sum(expenses.filter((e) => e.kind === key))}`);
+    return part;
+  }));
   const income = data.incomes[month];
   rows.push(["収入", income === undefined ? "未入力" : yen(income)]);
   if (income !== undefined) rows.push(["収入 − 支出(固定費を除く)", yen(income - spentAll)]);
-  $("summary").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  $("summary").replaceChildren(...rows.flatMap(([k, v, mark]) => [el("dt", k, mark), el("dd", v)]));
+}
+
+function dayLabel(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  return `${m}月${d}日(${"日月火水木金土"[new Date(y, m - 1, d).getDay()]})`;
 }
 
 function renderList() {
   const expenses = monthExpenses().sort((a, b) => b.date.localeCompare(a.date));
   if (!expenses.length) {
-    $("expense-list").replaceChildren(el("li", "この月の記録はありません。", "card"));
+    $("expense-list").replaceChildren(el("li", "この月の記録はありません。", "empty"));
     return;
   }
-  $("expense-list").replaceChildren(...expenses.map((e) => {
-    const li = el("li", undefined, "card");
+  $("expense-list").replaceChildren(...expenses.map((e, i) => {
+    const li = el("li");
+    if (i === 0 || expenses[i - 1].date !== e.date) li.append(el("h2", dayLabel(e.date), "day"));
+    const body = el("div", undefined, "entry-body");
     const row = el("div", undefined, "row");
     row.append(el("strong", categoryName(e.categoryId)), el("strong", yen(e.amount)));
-    li.append(row, el("p", `${e.date} ・ ${KINDS[e.kind]}`, "sub"));
-    if (e.memo) li.append(el("p", e.memo));
+    body.append(row, el("p", KINDS[e.kind], "sub"));
+    if (e.memo) body.append(el("p", e.memo));
+    li.append(body);
 
     const actions = el("div", undefined, "actions");
     const edit = el("button", "修正");
@@ -189,20 +203,37 @@ function renderCategoryOptions() {
   const selected = $("category").value;
   $("category").replaceChildren(...data.categories.map((c) => new Option(c.name, c.id)));
   if (selected) $("category").value = selected;
+  $("category-buttons").replaceChildren(...data.categories.map((c) => {
+    const button = el("button", c.name);
+    button.type = "button";
+    button.dataset.id = c.id;
+    button.addEventListener("click", () => {
+      $("category").value = c.id;
+      syncCategoryButtons();
+    });
+    return button;
+  }));
+  syncCategoryButtons();
+}
+
+function syncCategoryButtons() {
+  for (const button of $("category-buttons").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.id === $("category").value));
+  }
 }
 
 function renderSettings() {
   $("category-settings").replaceChildren(...data.categories.map((c, i) => {
     const row = el("div", undefined, "row");
-    const nameLabel = el("label", `カテゴリ${i + 1}`);
+    const nameLabel = el("label");
     const name = el("input");
     name.id = `name-${c.id}`;
     name.value = c.name;
     name.required = true;
     name.maxLength = 20;
-    nameLabel.append(name);
+    nameLabel.append(el("span", `カテゴリ${i + 1}の名前`, "vh"), name);
 
-    const budgetLabel = el("label", "月の予算(円)");
+    const budgetLabel = el("label");
     const budget = el("input");
     budget.id = `budget-${c.id}`;
     budget.type = "number";
@@ -210,7 +241,7 @@ function renderSettings() {
     budget.min = "0";
     budget.step = "100"; // 矢印は100円刻み(手入力は1円単位で可)
     budget.value = c.budget ?? "";
-    budgetLabel.append(budget);
+    budgetLabel.append(el("span", `カテゴリ${i + 1}の月の予算(円)`, "vh"), budget);
 
     row.append(nameLabel, budgetLabel);
     return row;
@@ -254,6 +285,7 @@ function toast(message) {
 function resetForm() {
   editingId = null;
   $("expense-form").reset();
+  syncCategoryButtons();
   $("date").value = today();
   $("form-title").textContent = "支出を入力";
   $("cancel-edit").hidden = true;
@@ -263,6 +295,7 @@ function startEdit(e) {
   editingId = e.id;
   $("amount").value = e.amount;
   $("category").value = e.categoryId;
+  syncCategoryButtons();
   document.querySelector(`input[name="kind"][value="${e.kind}"]`).checked = true;
   $("date").value = e.date;
   $("memo").value = e.memo;
